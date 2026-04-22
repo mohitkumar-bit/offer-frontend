@@ -1,0 +1,29 @@
+{
+    "businesses": [
+        {
+            "id": "b1",
+            "ownerId": "1",
+            "shopName": "Fashion Hub",
+            "ownerName": "Mohit Kumar",
+            "phone": "+91 7909898XXX",
+            "location": "Ranchi, Jharkhand",
+            "promoCode": "9976543210",
+            "status": "Approved",
+            "businessType": "Fitters & Custom Wear",
+            "email": "info@fashionhub.com",
+            "thumbnail": "https://images.unsplash.com/photo-1441986300917-64674bd600d8?q=80&w=200&auto=format&fit=crop"
+        }
+    ],
+    "offers": [
+        {
+            "id": "o1",
+            "businessId": "b1",
+            "title": "FLAT 30% OFF",
+            "subtitle": "on Western Wears",
+            "location": "Ranchi",
+            "category": "Fashion",
+            "discount": "30% OFF",
+            "banner": "https://images.unsplash.com/photo-1441984904996-e0b6ba687e04?q=80&w=500&auto=format&fit=crop"
+        }
+    ]
+}
