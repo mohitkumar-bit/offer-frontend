@@ -4,9 +4,12 @@ import { DeviceEventEmitter } from 'react-native';
 import authService, { User } from '../services/auth.service';
 import businessService, { Business } from '../services/business.service';
 import couponService, { Coupon } from '../services/coupon.service';
+import bannerService, { HomeBanner } from '../services/banner.service';
 import savedOfferService from '../services/savedOffer.service';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import categoryService, { ShopCategory } from '../services/category.service';
 import storage from '../utils/storage';
+import { getLocationFilterParams } from '../utils/locationFilter';
+import { isOfferExpired } from '../utils/offerFilters';
 
 interface AuthContextType {
     user: User | null;
@@ -14,14 +17,18 @@ interface AuthContextType {
     savedOffers: Coupon[];
     businesses: Business[];
     allCoupons: Coupon[];
+    featuredCoupons: Coupon[];
     allBusinesses: Business[];
+    shopCategories: ShopCategory[];
+    homeBanner: HomeBanner;
     login: (email: string, password?: string) => Promise<void>;
     signUp: (name: string, email: string, phone: string, password?: string) => Promise<void>;
     logout: () => Promise<void>;
     toggleSaveOffer: (offer: Coupon) => Promise<void>;
     refreshBusinesses: () => Promise<void>;
     refreshAllData: () => Promise<void>;
-    updateProfile: (updates: { name?: string; phone?: string; avatar?: string }) => Promise<void>;
+    updateProfile: (updates: { name?: string; phone?: string; avatar?: string; city?: string; state?: string }) => Promise<User>;
+    changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -32,13 +39,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [savedOffers, setSavedOffers] = useState<Coupon[]>([]);
     const [businesses, setBusinesses] = useState<Business[]>([]);
     const [allCoupons, setAllCoupons] = useState<Coupon[]>([]);
+    const [featuredCoupons, setFeaturedCoupons] = useState<Coupon[]>([]);
     const [allBusinesses, setAllBusinesses] = useState<Business[]>([]);
+    const [shopCategories, setShopCategories] = useState<ShopCategory[]>([]);
+    const [homeBanner, setHomeBanner] = useState<HomeBanner>(bannerService.defaultBanner);
 
     useEffect(() => {
         loadInitialData();
 
         const subscription = DeviceEventEmitter.addListener('unauthorized', () => {
-            logout();
+            // Clear in-memory session immediately so RootLayout can redirect to login
+            setUser(null);
+            setBusinesses([]);
+            setSavedOffers([]);
+            setIsLoading(false);
+            storage.clearAuth().catch(() => undefined);
         });
 
         return () => {
@@ -46,30 +61,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
+    const fetchPublicCatalogData = async (currentUser?: User | null) => {
+        const locationParams = getLocationFilterParams(currentUser);
+
+        const [coupons, featured, allBizs, banner, categories] = await Promise.all([
+            couponService.getAllCoupons(locationParams),
+            couponService.getFeaturedCoupons(locationParams),
+            businessService.getAllBusinesses(locationParams),
+            bannerService.getHomeBanner(),
+            categoryService.getCategories(),
+        ]);
+
+        setAllCoupons((coupons || []).filter((c) => !isOfferExpired(c.expiryDate)));
+        setFeaturedCoupons((featured || []).filter((c) => !isOfferExpired(c.expiryDate)));
+        setAllBusinesses(allBizs);
+        setHomeBanner(banner);
+        setShopCategories(categories);
+    };
+
     const loadInitialData = async () => {
-        try {
-            const [storedUser, coupons, allBizs] = await Promise.all([
-                storage.getItem('user'),
-                couponService.getAllCoupons(),
-                businessService.getAllBusinesses()
-            ]);
+        const restoredUser = await authService.restoreSession();
+        const locationParams = getLocationFilterParams(restoredUser);
 
-            setAllCoupons(coupons);
-            setAllBusinesses(allBizs);
+        const [couponsResult, featuredResult, businessesResult, bannerResult, categoriesResult] = await Promise.allSettled([
+            couponService.getAllCoupons(locationParams),
+            couponService.getFeaturedCoupons(locationParams),
+            businessService.getAllBusinesses(locationParams),
+            bannerService.getHomeBanner(),
+            categoryService.getCategories(),
+        ]);
 
-            if (storedUser) {
-                const parsedUser = JSON.parse(storedUser);
-                setUser(parsedUser);
-                await Promise.all([
-                    fetchBusinessData(parsedUser),
-                    fetchSavedOffers()
-                ]);
-            }
-        } catch (error) {
-            console.error('Error loading initial data:', error);
-        } finally {
-            setIsLoading(false);
+        if (couponsResult.status === 'fulfilled') {
+            setAllCoupons((couponsResult.value || []).filter((c) => !isOfferExpired(c.expiryDate)));
+        } else {
+            console.warn('Failed to load coupons:', couponsResult.reason);
         }
+
+        if (featuredResult.status === 'fulfilled') {
+            setFeaturedCoupons((featuredResult.value || []).filter((c) => !isOfferExpired(c.expiryDate)));
+        } else {
+            console.warn('Failed to load featured coupons:', featuredResult.reason);
+        }
+
+        if (businessesResult.status === 'fulfilled') {
+            setAllBusinesses(businessesResult.value);
+        } else {
+            console.warn('Failed to load businesses:', businessesResult.reason);
+        }
+
+        if (bannerResult.status === 'fulfilled') {
+            setHomeBanner(bannerResult.value);
+        } else {
+            console.warn('Failed to load home banner:', bannerResult.reason);
+        }
+
+        if (categoriesResult.status === 'fulfilled') {
+            setShopCategories(categoriesResult.value);
+        } else {
+            console.warn('Failed to load categories:', categoriesResult.reason);
+        }
+
+        if (restoredUser) {
+            setUser(restoredUser);
+            await Promise.allSettled([
+                fetchBusinessData(restoredUser),
+                fetchSavedOffers(),
+            ]);
+        }
+
+        setIsLoading(false);
     };
 
     const fetchBusinessData = async (currentUser: User) => {
@@ -101,15 +161,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 phone: data.phone,
                 role: data.role as any,
                 avatar: data.avatar,
+                city: data.city,
+                state: data.state,
             };
             setUser(loggedInUser);
             await storage.setItem('user', JSON.stringify(loggedInUser));
             await Promise.all([
+                fetchPublicCatalogData(loggedInUser),
                 fetchBusinessData(loggedInUser),
-                fetchSavedOffers()
+                fetchSavedOffers(),
             ]);
         } catch (error) {
-            console.error('Login failed:', error);
+            console.error('Login failed:', (error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? error);
             throw error;
         } finally {
             setIsLoading(false);
@@ -126,6 +189,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 email: data.email,
                 phone: data.phone,
                 role: data.role as any,
+                avatar: data.avatar,
+                city: data.city,
+                state: data.state,
             };
             setUser(loggedInUser);
             await storage.setItem('user', JSON.stringify(loggedInUser));
@@ -194,16 +260,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refreshAllData = async () => {
         setIsLoading(true);
         try {
-            const [coupons, allBizs] = await Promise.all([
-                couponService.getAllCoupons(),
-                businessService.getAllBusinesses()
-            ]);
-            setAllCoupons(coupons);
-            setAllBusinesses(allBizs);
+            await fetchPublicCatalogData(user);
             if (user) {
                 await Promise.all([
                     fetchBusinessData(user),
-                    fetchSavedOffers()
+                    fetchSavedOffers(),
                 ]);
             }
         } catch (error) {
@@ -213,16 +274,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     };
 
-    const updateProfile = async (updates: { name?: string; phone?: string; avatar?: string }) => {
+    const updateProfile = async (updates: {
+        name?: string;
+        phone?: string;
+        avatar?: string;
+        city?: string;
+        state?: string;
+    }) => {
         setIsLoading(true);
         try {
             const updatedUser = await authService.updateProfile(updates);
-            setUser((prev) => prev ? { ...prev, ...updatedUser } : null);
+            const locationChanged =
+                updates.city !== undefined || updates.state !== undefined;
+
+            setUser((prev) => {
+                const nextUser = prev ? { ...prev, ...updatedUser } : null;
+                if (nextUser) {
+                    storage.setItem('user', JSON.stringify(nextUser));
+                }
+                return nextUser;
+            });
+
+            if (locationChanged) {
+                const nextUser = user ? { ...user, ...updatedUser } : updatedUser;
+                await fetchPublicCatalogData(nextUser);
+            }
+
+            return updatedUser;
         } catch (error) {
             console.error('Error updating profile:', error);
             throw error;
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    const changePassword = async (currentPassword: string, newPassword: string) => {
+        try {
+            await authService.changePassword(currentPassword, newPassword);
+        } catch (error) {
+            console.error('Error changing password:', error);
+            throw error;
         }
     };
 
@@ -234,7 +326,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 savedOffers,
                 businesses,
                 allCoupons,
+                featuredCoupons,
                 allBusinesses,
+                shopCategories,
+                homeBanner,
                 login,
                 signUp,
                 logout,
@@ -242,6 +337,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 refreshBusinesses,
                 refreshAllData,
                 updateProfile,
+                changePassword,
             }}
         >
             {children}

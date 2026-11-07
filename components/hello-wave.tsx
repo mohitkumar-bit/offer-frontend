@@ -1,10 +1,11 @@
 import Animated from 'react-native-reanimated';
+import { Typography } from '@/constants/theme';
 
 export function HelloWave() {
   return (
     <Animated.Text
       style={{
-        fontSize: 28,
+        fontSize: Typography.display,
         lineHeight: 32,
         marginTop: -6,
         animationName: {

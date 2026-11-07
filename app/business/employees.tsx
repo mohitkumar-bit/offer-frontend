@@ -10,8 +10,9 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { AppHeader } from '../../components/ui/AppHeader';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeScreen, useScrollBottomPadding } from '@/components/ui/SafeScreen';
 import { AppButton } from '../../components/ui/AppButton';
+import { AppTheme, Typography } from '@/constants/theme';
 import { useAuth } from '../../context/AuthContext';
 
 const MOCK_EMPLOYEES = [
@@ -21,7 +22,7 @@ const MOCK_EMPLOYEES = [
 ];
 
 export default function EmployeeManagementScreen() {
-    const insets = useSafeAreaInsets();
+    const scrollBottom = useScrollBottomPadding();
     const { refreshAllData } = useAuth();
     const [refreshing, setRefreshing] = React.useState(false);
 
@@ -33,16 +34,16 @@ export default function EmployeeManagementScreen() {
         setRefreshing(false);
     };
     return (
-        <View style={styles.container}>
+        <SafeScreen style={styles.container} withHeader>
             <StatusBar barStyle="dark-content" />
-            <AppHeader title="Manage Employees" />
+            <AppHeader title="Manage Employees" variant="primary" />
 
             <FlatList
                 data={MOCK_EMPLOYEES}
                 keyExtractor={(item) => item.id}
-                contentContainerStyle={styles.listContent}
+                contentContainerStyle={[styles.listContent, { paddingBottom: scrollBottom }]}
                 refreshControl={
-                    <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#DC2626" />
+                    <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={AppTheme.primary} />
                 }
                 renderItem={({ item }) => (
                     <View style={styles.employeeCard}>
@@ -65,18 +66,18 @@ export default function EmployeeManagementScreen() {
                             style={styles.addBtn}
                             onPress={() => { }}
                         />
-                        <View style={{ height: Math.max(24, insets.bottom + 10) }} />
+
                     </View>
                 }
             />
-        </View>
+        </SafeScreen>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F3F4F6',
+        backgroundColor: AppTheme.background,
     },
     listContent: {
         padding: 16,
@@ -101,12 +102,12 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     name: {
-        fontSize: 16,
+        fontSize: Typography.md,
         fontWeight: '700',
-        color: '#111827',
+        color: AppTheme.text,
     },
     role: {
-        fontSize: 13,
+        fontSize: Typography.sm,
         color: '#6B7280',
         marginTop: 2,
     },
@@ -115,6 +116,6 @@ const styles = StyleSheet.create({
     },
     addBtn: {
         marginTop: 8,
-        borderColor: '#DC2626',
+        borderColor: AppTheme.primary,
     },
 });

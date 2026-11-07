@@ -3,7 +3,7 @@ import React from 'react';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { AppTheme, Colors, Typography } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,21 +14,26 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: '#D53430',
+        tabBarActiveTintColor: AppTheme.primary,
         tabBarInactiveTintColor: Colors[colorScheme ?? 'light'].tabIconDefault,
         headerShown: false,
         tabBarButton: HapticTab,
         tabBarStyle: {
           borderTopWidth: 0,
-          elevation: 0,
-          shadowOpacity: 0,
-          backgroundColor: '#fff',
+          elevation: 12,
+          shadowColor: AppTheme.primaryDeep,
+          shadowOpacity: 0.08,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: -4 },
+          backgroundColor: AppTheme.surface,
           height: 64 + insets.bottom,
           paddingBottom: insets.bottom + 8,
-          paddingTop: 12,
+          paddingTop: 10,
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: Typography.xs,
           fontWeight: '600',
         },
       }}>
@@ -49,6 +54,14 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="offers"
+        options={{
+          title: 'Offers',
+          href: '/offers',
+          tabBarIcon: ({ color }) => <IconSymbol size={26} name="tag.fill" color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="saved"
         options={{
           title: 'Saved',
@@ -59,9 +72,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="notifications"
         options={{
-          title: 'Notifications',
-          href: '/notifications',
-          tabBarIcon: ({ color }) => <IconSymbol size={26} name="bell.fill" color={color} />,
+          href: null,
         }}
       />
       <Tabs.Screen

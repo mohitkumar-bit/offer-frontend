@@ -4,15 +4,17 @@
 
 export const ROUTES = {
     ROOT: '/',
+    SPLASH: '/splash',
     AUTH: {
         LOGIN: '/auth/login',
         SIGNUP: '/auth/signup',
-        VERIFY: '/auth/verify',
+        SETUP_LOCATION: '/auth/setup-location',
     },
     TABS: {
         ROOT: '/(tabs)',
         HOME: '/',
         CATEGORIES: '/categories',
+        OFFERS: '/offers',
         SAVED: '/saved',
         PROFILE: '/profile',
         EXPLORE: '/explore',
@@ -24,6 +26,7 @@ export const ROUTES = {
         OFFERS: '/business/offers',
         ADD_OFFER: '/business/add-offer',
         EMPLOYEES: '/business/employees',
+        REGISTRATION_REQUESTS: '/business/registration-requests',
     },
     PROFILE: {
         ACCOUNT: '/profile/account',
@@ -36,6 +39,7 @@ export const ROUTES = {
         STEP2: '/onboarding/step2',
         STEP3: '/onboarding/step3',
     },
+    SELECT_LOCATION: '/select-location',
     DYNAMIC: {
         CATEGORY: '/category/[category]',
         OFFER: '/offer/[id]',

@@ -9,6 +9,7 @@ import {
   TextStyle,
   StyleProp
 } from 'react-native';
+import { AppTheme, Typography } from '@/constants/theme';
 
 type AppButtonProps = {
   label: string;
@@ -48,7 +49,7 @@ export function AppButton({
         style,
       ]}>
       {loading ? (
-        <ActivityIndicator color={isPrimary ? '#FFFFFF' : '#DC2626'} />
+        <ActivityIndicator color={isPrimary ? '#FFFFFF' : AppTheme.primary} />
       ) : (
         <Text style={[
           styles.label,
@@ -79,12 +80,12 @@ const styles = StyleSheet.create({
     height: 54,
   },
   primaryButton: {
-    backgroundColor: '#DC2626',
-    borderColor: '#DC2626',
+    backgroundColor: AppTheme.primary,
+    borderColor: AppTheme.primary,
   },
   outlineButton: {
     backgroundColor: 'transparent',
-    borderColor: '#DC2626',
+    borderColor: AppTheme.primary,
   },
   disabledButton: {
     opacity: 0.5,
@@ -93,19 +94,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   smallLabel: {
-    fontSize: 13,
+    fontSize: Typography.sm,
   },
   mediumLabel: {
-    fontSize: 15,
+    fontSize: Typography.md,
   },
   largeLabel: {
-    fontSize: 16,
+    fontSize: Typography.md,
   },
   primaryLabel: {
     color: '#FFFFFF',
   },
   outlineLabel: {
-    color: '#DC2626',
+    color: AppTheme.primary,
   },
 });
 

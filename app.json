@@ -20,7 +20,7 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.mohitkumarsaw.offerdisc"
+      "package": "com.tripledots123.offerdisc"
     },
     "web": {
       "output": "static",
@@ -50,8 +50,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "5fc733cb-305a-4f96-b46c-c8069c1a81e0"
+        "projectId": "2c38fbda-f980-4470-97d3-0bdb5b156624"
       }
-    }
+    },
+    "owner": "tripledots123"
   }
 }

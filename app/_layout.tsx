@@ -6,10 +6,14 @@ import 'react-native-reanimated';
 
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { View, Text } from 'react-native';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
+import { ROUTES } from '@/constants/routes';
+
+export const unstable_settings = {
+  initialRouteName: 'splash',
+};
 
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
@@ -21,48 +25,44 @@ function RootLayoutNav() {
     if (isLoading) return;
 
     const firstSegment = segments[0] as string;
-    const inAuthGroup = firstSegment === 'auth' ||
+    const secondSegment = segments[1] as string | undefined;
+    const isSetupLocation = firstSegment === 'auth' && secondSegment === 'setup-location';
+    const inPublicGroup =
+      firstSegment === 'splash' ||
+      firstSegment === 'auth' ||
       firstSegment === 'onboarding' ||
       firstSegment === 'login' ||
       firstSegment === 'signup' ||
       firstSegment === 'onboarding-2' ||
       firstSegment === 'onboarding-3';
 
-    if (!user && !inAuthGroup) {
-      // Redirect to login if not authenticated and trying to access protected screens
-      router.replace('/auth/login' as any);
-    } else if (user && inAuthGroup) {
-      // Redirect to tabs if authenticated and on auth screens
+    const needsLocationSetup = Boolean(user && !user.state);
+
+    // Instant redirect to login when session is cleared / token expired
+    if (!user && !inPublicGroup) {
+      router.replace(ROUTES.AUTH.LOGIN as any);
+      return;
+    }
+
+    if (needsLocationSetup && !isSetupLocation) {
+      router.replace(ROUTES.AUTH.SETUP_LOCATION as any);
+      return;
+    }
+
+    if (
+      user &&
+      !isSetupLocation &&
+      (firstSegment === 'splash' || firstSegment === 'auth' || firstSegment === 'onboarding')
+    ) {
       router.replace('/(tabs)' as any);
     }
-  }, [user, isLoading, segments]);
+  }, [user, isLoading, segments, router]);
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack screenOptions={{ headerShown: false }}>
-        {/* Entry & auth flow */}
-        <Stack.Screen name="onboarding/index" />
-        <Stack.Screen name="onboarding/step2" />
-        <Stack.Screen name="onboarding/step3" />
-        <Stack.Screen name="auth/login" />
-        <Stack.Screen name="auth/signup" />
-        <Stack.Screen name="auth/verify" />
-
-        {/* Offer flows */}
-        <Stack.Screen name="fashion-offers" />
-        <Stack.Screen name="offer-detail" />
-
-        {/* Profile flows */}
-        <Stack.Screen name="business-dashboard" />
-        <Stack.Screen name="profile-recently-viewed" />
-        <Stack.Screen name="profile-reviews" />
-        <Stack.Screen name="profile-business-owner" />
-        <Stack.Screen name="profile-account" />
-
-        {/* Main app tabs */}
+        <Stack.Screen name="splash" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" />
-
-        {/* Example modal keeps default header */}
         <Stack.Screen
           name="modal"
           options={{ presentation: 'modal', title: 'Modal', headerShown: true }}

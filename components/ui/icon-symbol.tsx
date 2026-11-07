@@ -20,6 +20,7 @@ const MAPPING = {
   'chevron.right': 'chevron-right',
   'square.grid.2x2': 'grid-view',
   'bookmark.fill': 'bookmark',
+  'tag.fill': 'local-offer',
   'person.crop.circle.fill': 'person',
   'bell.fill': 'notifications',
 } as IconMapping;

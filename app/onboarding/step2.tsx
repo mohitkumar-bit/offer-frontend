@@ -1,4 +1,5 @@
 import React from 'react';
+import { Typography } from '@/constants/theme';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
@@ -58,7 +59,7 @@ const styles = StyleSheet.create({
     height: 220,
   },
   heading: {
-    fontSize: 26,
+    fontSize: Typography.display,
     fontWeight: '800',
     color: '#F9FAFB',
   },
@@ -67,13 +68,13 @@ const styles = StyleSheet.create({
   },
   subHeading: {
     marginTop: 12,
-    fontSize: 18,
+    fontSize: Typography.lg,
     fontWeight: '700',
     color: '#F87171',
   },
   bodyText: {
     marginTop: 16,
-    fontSize: 14,
+    fontSize: Typography.sm,
     lineHeight: 20,
     color: '#E5E7EB',
   },

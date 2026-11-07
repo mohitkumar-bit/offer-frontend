@@ -1,78 +1,95 @@
-
-import React from 'react';
+import React, { useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Image } from 'expo-image';
-import { StyleSheet, Text, View } from 'react-native';
 
-import { AuthScreen } from '@/components/layout/AuthScreen';
 import { AppButton } from '@/components/ui/AppButton';
+import { AppTextInput } from '@/components/ui/AppTextInput';
+import { AuthShell } from '@/components/auth/AuthShell';
+import { useAuth } from '../../context/AuthContext';
 import { ROUTES } from '../../constants/routes';
+import { AppTheme, Typography } from '@/constants/theme';
 
-export default function LoginEntryScreen() {
+export default function LoginScreen() {
   const router = useRouter();
+  const { login, isLoading } = useAuth();
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  const handleLogin = async () => {
+    if (!identifier || !password) {
+      setError('Please enter both email and password');
+      return;
+    }
+
+    setError('');
+
+    try {
+      await login(identifier, password);
+      router.replace(ROUTES.TABS.ROOT);
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Invalid credentials';
+      setError(message);
+    }
+  };
 
   return (
-    <AuthScreen withScroll={false}>
-      <View style={styles.top}>
-        <View style={styles.illustrationWrapper}>
-          <Image
-            source={require('@/assets/images/react-logo.png')}
-            style={styles.illustration}
-            contentFit="contain"
-          />
-        </View>
+    <AuthShell
+      title="Login"
+      footerText="Don't have an account?"
+      footerLinkText="Sign up"
+      onFooterPress={() => router.push(ROUTES.AUTH.SIGNUP)}>
+      <AppTextInput
+        variant="filled"
+        icon="email"
+        placeholder="Email or Phone Number"
+        keyboardType="email-address"
+        autoComplete="email"
+        value={identifier}
+        onChangeText={(text) => {
+          setIdentifier(text);
+          if (error) setError('');
+        }}
+      />
+      <AppTextInput
+        variant="filled"
+        icon="lock-outline"
+        placeholder="Password"
+        secureTextEntry
+        showPasswordToggle
+        autoComplete="password"
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          if (error) setError('');
+        }}
+      />
 
-        <View>
-          <Text style={styles.heading}>Discover</Text>
-          <Text style={[styles.heading, styles.highlight]}>Local Deals</Text>
-          <Text style={[styles.heading]}>Near You</Text>
-          <Text style={styles.bodyText}>
-            Find nearby shops offering exclusive coupons and discounts based on your location.
-          </Text>
-        </View>
-      </View>
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-      <View style={styles.bottom}>
-        <AppButton label="Login" onPress={() => router.push(ROUTES.AUTH.VERIFY)} />
-        <AppButton
-          label="Sign Up"
-          variant="outline"
-          onPress={() => router.push(ROUTES.AUTH.SIGNUP)}
-        />
-      </View>
-    </AuthScreen>
+      <AppButton
+        label={isLoading ? 'Logging in...' : 'Login'}
+        onPress={handleLogin}
+        disabled={isLoading || !identifier || !password}
+        loading={isLoading}
+        size="large"
+        style={styles.submitButton}
+      />
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  top: {
-    flex: 1,
-    justifyContent: 'center',
+  errorText: {
+    fontSize: Typography.sm,
+    color: AppTheme.error,
+    marginTop: -4,
+    marginLeft: 4,
   },
-  illustrationWrapper: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  illustration: {
-    width: 230,
-    height: 230,
-  },
-  heading: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: '#F9FAFB',
-  },
-  highlight: {
-    color: '#FACC15',
-  },
-  bodyText: {
-    marginTop: 16,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#E5E7EB',
-  },
-  bottom: {
-    gap: 12,
+  submitButton: {
+    marginTop: 4,
+    borderRadius: 14,
   },
 });
-

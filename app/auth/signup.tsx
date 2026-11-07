@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
 
-import { AuthScreen } from '@/components/layout/AuthScreen';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppTextInput } from '@/components/ui/AppTextInput';
+import { AuthShell } from '@/components/auth/AuthShell';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { ROUTES } from '../../constants/routes';
+import { AppTheme, Typography } from '@/constants/theme';
 
 export default function SignupScreen() {
   const router = useRouter();
-
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -21,6 +20,13 @@ export default function SignupScreen() {
 
   const { signUp, isLoading } = useAuth();
   const { showToast } = useToast();
+
+  const isFormValid =
+    name.trim().length > 0 &&
+    phone.length === 10 &&
+    email.trim().length > 0 &&
+    password.length > 0 &&
+    confirmPassword.length > 0;
 
   const handleSignup = async () => {
     if (!name || !phone || !email || !password) {
@@ -38,7 +44,7 @@ export default function SignupScreen() {
 
     try {
       await signUp(name, email, phone, password);
-      router.replace(ROUTES.TABS.ROOT);
+      router.replace(ROUTES.AUTH.SETUP_LOCATION as any);
     } catch (error: any) {
       const msg = error.response?.data?.message || 'Registration failed. Please try again.';
       showToast({ message: msg, type: 'error' });
@@ -46,124 +52,85 @@ export default function SignupScreen() {
   };
 
   return (
-    <AuthScreen>
-      <View style={styles.top}>
-        <Text style={styles.title}>Create Account</Text>
-        <Text style={styles.subtitle}>
-          Discover location-wise shops and exclusive offers near you.
-        </Text>
+    <AuthShell
+      title="Sign up"
+      footerText="Already have an account?"
+      footerLinkText="Login"
+      onFooterPress={() => router.replace(ROUTES.AUTH.LOGIN)}>
+      <AppTextInput
+        variant="filled"
+        icon="person-outline"
+        placeholder="Full Name"
+        autoCapitalize="words"
+        autoComplete="name"
+        value={name}
+        onChangeText={setName}
+      />
+      <AppTextInput
+        variant="filled"
+        icon="phone-android"
+        placeholder="Mobile Number"
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        value={phone}
+        onChangeText={setPhone}
+        maxLength={10}
+      />
+      {phone.length > 0 && phone.length !== 10 && (
+        <Text style={styles.errorHint}>Mobile number must be 10 digits</Text>
+      )}
+      <AppTextInput
+        variant="filled"
+        icon="email"
+        placeholder="Email Address"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        value={email}
+        onChangeText={setEmail}
+      />
+      <AppTextInput
+        variant="filled"
+        icon="lock-outline"
+        placeholder="Create Password"
+        secureTextEntry
+        showPasswordToggle
+        autoComplete="new-password"
+        value={password}
+        onChangeText={setPassword}
+      />
+      <AppTextInput
+        variant="filled"
+        icon="lock-outline"
+        placeholder="Confirm Password"
+        secureTextEntry
+        showPasswordToggle
+        autoComplete="new-password"
+        value={confirmPassword}
+        onChangeText={setConfirmPassword}
+      />
 
-        <View style={styles.form}>
-          <AppTextInput
-            icon="person-outline"
-            placeholder="Full Name"
-            autoCapitalize="words"
-            value={name}
-            onChangeText={setName}
-          />
-          <AppTextInput
-            icon="phone-android"
-            placeholder="Mobile Number"
-            keyboardType="phone-pad"
-            value={phone}
-            onChangeText={setPhone}
-          />
-          {phone.length > 0 && phone.length !== 10 && (
-            <Text style={styles.errorHint}>Mobile number must be 10 digits</Text>
-          )}
-          <AppTextInput
-            icon="email"
-            placeholder="Email Address"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
-          />
-          <AppTextInput
-            icon="lock-outline"
-            placeholder="Create Password"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
-          <AppTextInput
-            icon="lock-outline"
-            placeholder="Confirm Password"
-            secureTextEntry
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-          />
-        </View>
-
-        <Text style={styles.hint}>
-          By continuing you agree to our Terms & Privacy Policy.
-        </Text>
-      </View>
-
-      <View style={styles.bottom}>
-        <AppButton
-          label={isLoading ? "Please wait..." : "Continue"}
-          onPress={handleSignup}
-          disabled={isLoading || phone.length !== 10}
-        />
-
-        <View style={styles.bottomRow}>
-          <Text style={styles.bottomText}>Already have an account? </Text>
-          <TouchableOpacity onPress={() => router.back()}>
-            <Text style={styles.bottomLink}>Login</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </AuthScreen>
+      <AppButton
+        label={isLoading ? 'Please wait...' : 'Create account'}
+        onPress={handleSignup}
+        disabled={isLoading || !isFormValid}
+        loading={isLoading}
+        size="large"
+        style={styles.submitButton}
+      />
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  top: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: '#F9FAFB',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#D1D5DB',
-    marginBottom: 24,
-  },
-  form: {
-    gap: 14,
-  },
-  hint: {
-    marginTop: 16,
-    fontSize: 12,
-    color: '#9CA3AF',
-  },
   errorHint: {
-    fontSize: 11,
-    color: '#EF4444',
+    fontSize: Typography.xs,
+    color: AppTheme.error,
     marginTop: -8,
-    marginLeft: 12,
-    marginBottom: 4,
+    marginLeft: 4,
   },
-  bottom: {
-    gap: 16,
-  },
-  bottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  bottomText: {
-    fontSize: 13,
-    color: '#9CA3AF',
-  },
-  bottomLink: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#FACC15',
+  submitButton: {
+    marginTop: 4,
+    borderRadius: 14,
   },
 });
-

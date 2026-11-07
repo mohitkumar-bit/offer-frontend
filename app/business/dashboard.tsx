@@ -13,9 +13,11 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { ROUTES } from '../../constants/routes';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeScreen, useScrollBottomPadding } from '@/components/ui/SafeScreen';
 import { AppHeader } from '../../components/ui/AppHeader';
 import { AppButton } from '../../components/ui/AppButton';
+import { AppTheme, Typography } from '@/constants/theme';
+import { AppGradient } from '@/components/ui/AppGradient';
 
 export default function BusinessDashboardScreen() {
   const router = useRouter();
@@ -23,7 +25,7 @@ export default function BusinessDashboardScreen() {
   const [activeBusinessId, setActiveBusinessId] = React.useState<string | null>(
     businesses.length > 0 ? businesses[0]._id : null
   );
-  const insets = useSafeAreaInsets();
+  const scrollBottom = useScrollBottomPadding();
   const [refreshing, setRefreshing] = React.useState(false);
 
   const handleRefresh = async () => {
@@ -33,45 +35,48 @@ export default function BusinessDashboardScreen() {
   };
 
   const business = businesses.find(b => b._id === activeBusinessId) || businesses[0];
+  const isApproved = business?.status === 'Approved';
+  const isPending = business?.status === 'Pending';
+  const isRejected = business?.status === 'Rejected';
 
   const menuItems = [
     { id: '1', title: 'Offers & Coupons', icon: 'local-offer', route: ROUTES.BUSINESS.OFFERS },
     { id: '2', title: 'Business Details', icon: 'add-business', route: ROUTES.BUSINESS.EDIT },
-    { id: '3', title: 'Registration Requests', icon: 'assignment-turned-in', route: '/registration-requests' }, // Assuming this route exists
-    { id: '4', title: 'Employees', icon: 'person-search', route: ROUTES.BUSINESS.EMPLOYEES },
+    { id: '3', title: 'Registration Requests', icon: 'assignment-turned-in', route: ROUTES.BUSINESS.REGISTRATION_REQUESTS },
   ];
 
   if (businesses.length === 0) {
     return (
-      <View style={styles.container}>
-        <AppHeader title="Business Dashboard" />
+      <SafeScreen style={styles.container} withHeader>
+        <AppHeader title="" variant="primary" />
         <View style={styles.emptyContainer}>
-          <MaterialIcons name="business" size={80} color="#DC2626" />
+          <MaterialIcons name="business" size={80} color={AppTheme.primary} />
           <Text style={styles.emptyTitle}>No Business Registered</Text>
           <Text style={styles.emptySubtitle}>You need to create a business first to access this dashboard.</Text>
           <AppButton
-            label="Setup Business"
+            label="Add Store"
             onPress={() => router.replace(ROUTES.PROFILE.BUSINESS_OWNER as never)}
             style={styles.createBtn}
           />
         </View>
-      </View>
+      </SafeScreen>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <SafeScreen style={styles.container} withHeader>
       <StatusBar barStyle="dark-content" />
 
       <AppHeader
-        title="Business Dashboard"
+        title=""
+        variant="primary"
         rightElement={
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Pressable onPress={() => router.push(ROUTES.PROFILE.BUSINESS_OWNER as never)}>
-              <MaterialIcons name="add-circle-outline" size={24} color="#000" />
-            </Pressable>
-            <MaterialIcons name="settings" size={24} color="#000" />
-          </View>
+          <Pressable
+            style={styles.addStoreBtn}
+            onPress={() => router.push(ROUTES.PROFILE.BUSINESS_OWNER as never)}>
+            <MaterialIcons name="add" size={18} color={AppTheme.textInverse} />
+            <Text style={styles.addStoreText}>Add Store</Text>
+          </Pressable>
         }
       />
 
@@ -101,16 +106,43 @@ export default function BusinessDashboardScreen() {
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: scrollBottom }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#DC2626" />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={AppTheme.primary} />
         }>
+
+        {/* Approval status banner */}
+        {isPending && (
+          <View style={styles.pendingBanner}>
+            <MaterialIcons name="hourglass-top" size={28} color="#D97706" />
+            <View style={styles.pendingBannerText}>
+              <Text style={styles.pendingBannerTitle}>Approval pending</Text>
+              <Text style={styles.pendingBannerSubtitle}>
+                Your business registration is under admin review. You can manage details, but offers cannot be submitted until approved.
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {isRejected && (
+          <View style={styles.rejectedBanner}>
+            <MaterialIcons name="cancel" size={28} color={AppTheme.error} />
+            <View style={styles.pendingBannerText}>
+              <Text style={styles.rejectedBannerTitle}>Registration rejected</Text>
+              <Text style={styles.pendingBannerSubtitle}>
+                Your business request was rejected. Update your details and contact support if needed.
+              </Text>
+            </View>
+          </View>
+        )}
 
         {/* Profile Card */}
         <Pressable
           style={({ pressed }) => [styles.profileCard, pressed && styles.pressed]}
           onPress={() => router.push({ pathname: ROUTES.BUSINESS.EDIT, params: { id: business._id } } as any)}>
+          <AppGradient variant="header" />
+          <View style={styles.profileCardInner}>
           <Image
             source={{ uri: business.thumbnail || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?q=80&w=200&auto=format&fit=crop' }}
             style={styles.avatar}
@@ -119,6 +151,7 @@ export default function BusinessDashboardScreen() {
             <Text style={styles.shopName}>{business.shopName?.toUpperCase() || 'N/A'}</Text>
             <Text style={styles.shopLocation}>{business.location || 'N/A'}</Text>
             <Text style={styles.shopPhone}>{business.phone || 'N/A'}</Text>
+          </View>
           </View>
         </Pressable>
 
@@ -130,7 +163,7 @@ export default function BusinessDashboardScreen() {
               style={styles.menuItem}
               onPress={() => router.push(item.route as never)}>
               <View style={styles.menuIconWrapper}>
-                <MaterialIcons name={item.icon as any} size={22} color="#000" />
+                <MaterialIcons name={item.icon as any} size={22} color={AppTheme.primary} />
               </View>
               <Text style={styles.menuTitle}>{item.title}</Text>
               <MaterialIcons name="chevron-right" size={24} color="#000" />
@@ -147,14 +180,6 @@ export default function BusinessDashboardScreen() {
               <Text style={styles.infoLabel}>Promo Code:</Text>
               <Text style={styles.infoValue}>{business.promoCode || 'N/A'}</Text>
             </Pressable>
-            <View style={styles.infoRight}>
-              <Pressable
-                style={({ pressed }) => [styles.employeesPill, pressed && styles.pressedPill]}
-                onPress={() => router.push(ROUTES.BUSINESS.EMPLOYEES as never)}>
-                <MaterialIcons name="person-search" size={16} color="#000" />
-                <Text style={styles.pillText}>Employees</Text>
-              </Pressable>
-            </View>
           </View>
 
           <View style={styles.divider} />
@@ -212,20 +237,20 @@ export default function BusinessDashboardScreen() {
 
         {/* Add Offers Button */}
         <AppButton
-          label="Add Offers"
+          label={isApproved ? 'Add Offers' : 'Submit offers after approval'}
           onPress={() => router.push({ pathname: ROUTES.BUSINESS.ADD_OFFER, params: { id: business._id } } as any)}
           size="large"
+          disabled={!isApproved}
         />
-        <View style={{ height: Math.max(24, insets.bottom + 10) }} />
       </ScrollView>
-    </View>
+    </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: AppTheme.background,
   },
   scroll: {
     flex: 1,
@@ -235,6 +260,48 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 32,
   },
+  pendingBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  rejectedBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    backgroundColor: '#FEE2E2',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  pendingBannerText: {
+    flex: 1,
+  },
+  pendingBannerTitle: {
+    fontSize: Typography.md,
+    fontWeight: '800',
+    color: '#92400E',
+    marginBottom: 4,
+  },
+  rejectedBannerTitle: {
+    fontSize: Typography.md,
+    fontWeight: '800',
+    color: AppTheme.error,
+    marginBottom: 4,
+  },
+  pendingBannerSubtitle: {
+    fontSize: Typography.sm,
+    color: '#78716C',
+    lineHeight: 20,
+  },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -242,13 +309,13 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   emptyTitle: {
-    fontSize: 18,
+    fontSize: Typography.lg,
     fontWeight: '700',
-    color: '#111827',
+    color: AppTheme.text,
     marginTop: 16,
   },
   emptySubtitle: {
-    fontSize: 14,
+    fontSize: Typography.sm,
     color: '#6B7280',
     textAlign: 'center',
     marginTop: 8,
@@ -259,12 +326,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   profileCard: {
-    backgroundColor: '#DC2626',
     borderRadius: 16,
+    marginBottom: 16,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  profileCardInner: {
     padding: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    zIndex: 1,
   },
   avatar: {
     width: 80,
@@ -278,19 +349,19 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   shopName: {
-    fontSize: 20,
+    fontSize: Typography.xl,
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: 0.5,
   },
   shopLocation: {
-    fontSize: 14,
+    fontSize: Typography.sm,
     color: '#FFFFFF',
     marginTop: 2,
     opacity: 0.9,
   },
   shopPhone: {
-    fontSize: 14,
+    fontSize: Typography.sm,
     color: '#FFFFFF',
     marginTop: 1,
     opacity: 0.9,
@@ -300,35 +371,35 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   menuItem: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: AppTheme.surface,
     borderRadius: 12,
     padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: AppTheme.border,
   },
   menuIconWrapper: {
     width: 36,
     height: 36,
-    borderRadius: 6,
-    backgroundColor: '#F3F4F6',
+    borderRadius: 10,
+    backgroundColor: AppTheme.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   menuTitle: {
     flex: 1,
-    fontSize: 15,
+    fontSize: Typography.md,
     fontWeight: '600',
-    color: '#000',
+    color: AppTheme.text,
   },
   infoCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: AppTheme.surface,
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: AppTheme.border,
     marginBottom: 24,
   },
   infoRow: {
@@ -339,29 +410,16 @@ const styles = StyleSheet.create({
   infoLeft: {
     flex: 1,
   },
-  infoRight: {
-    alignItems: 'flex-end',
-  },
   infoLabel: {
-    fontSize: 13,
+    fontSize: Typography.sm,
     fontWeight: '500',
     color: '#4B5563',
   },
   infoValue: {
-    fontSize: 14,
+    fontSize: Typography.sm,
     fontWeight: '600',
     color: '#000',
     marginTop: 2,
-  },
-  employeesPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  pillText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#000',
   },
   divider: {
     height: 1,
@@ -399,7 +457,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEE2E2',
   },
   statusBadgeText: {
-    fontSize: 12,
+    fontSize: Typography.xs,
     fontWeight: '600',
   },
   statusTextApproved: {
@@ -409,7 +467,7 @@ const styles = StyleSheet.create({
     color: '#D97706',
   },
   statusTextRejected: {
-    color: '#DC2626',
+    color: AppTheme.error,
   },
   shopThumbnail: {
     width: 100,
@@ -418,11 +476,6 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.8,
-  },
-  pressedPill: {
-    backgroundColor: '#F3F4F6',
-    borderRadius: 8,
-    paddingHorizontal: 4,
   },
   switcherContainer: {
     backgroundColor: '#FFFFFF',
@@ -438,21 +491,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: AppTheme.surfaceMuted,
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
   switcherItemActive: {
-    backgroundColor: '#DC2626',
-    borderColor: '#DC2626',
+    backgroundColor: AppTheme.primary,
+    borderColor: AppTheme.primary,
   },
   switcherText: {
-    fontSize: 13,
+    fontSize: Typography.sm,
     fontWeight: '600',
     color: '#4B5563',
   },
   switcherTextActive: {
     color: '#FFFFFF',
+  },
+  addStoreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  addStoreText: {
+    fontSize: Typography.xs,
+    fontWeight: '700',
+    color: AppTheme.textInverse,
   },
 });
 

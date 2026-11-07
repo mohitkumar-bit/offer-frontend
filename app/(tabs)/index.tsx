@@ -1,33 +1,44 @@
 import React from 'react';
 import { Image } from 'expo-image';
-import { Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { CouponCard } from '../../components/cards/CouponCard';
+import { ShopCard } from '../../components/cards/ShopCard';
 import { ROUTES } from '../../constants/routes';
-
-const getCategoryIcon = (category: string): React.ComponentProps<typeof MaterialIcons>['name'] => {
-  switch (category.toLowerCase()) {
-    case 'fashion': return 'checkroom';
-    case 'electronics': return 'devices';
-    case 'grocery': return 'local-grocery-store';
-    case 'restaurants': return 'restaurant';
-    case 'beauty': return 'spa';
-    case 'home': return 'weekend';
-    case 'automotive': return 'directions-car';
-    case 'sports': return 'sports-soccer';
-    case 'health': return 'local-hospital';
-    case 'education': return 'school';
-    default: return 'category';
-  }
-};
+import { AppTheme, categoryColors, Typography } from '@/constants/theme';
+import { AppGradient } from '@/components/ui/AppGradient';
+import { HomeBannerSlider } from '@/components/home/HomeBannerSlider';
+import { HomeSearchPanel } from '@/components/home/HomeSearchPanel';
+import { SafeScreen, useScrollBottomPadding } from '@/components/ui/SafeScreen';
+import { filterOffers } from '@/utils/offerFilters';
+import { getDefaultRecommendations, getSearchSuggestions, SearchSuggestion } from '@/utils/searchRecommendations';
+import { resolveCategoryIcon } from '@/utils/categoryIcon';
+import { DEFAULT_LOCATION } from '@/constants/locations';
+import { getSelectedLocation } from '@/utils/locationStorage';
 
 export default function HomeScreen() {
-  const { user, toggleSaveOffer, savedOffers, allCoupons, allBusinesses, isLoading, refreshAllData } = useAuth();
+  const { user, toggleSaveOffer, savedOffers, allCoupons, featuredCoupons, allBusinesses, shopCategories, homeBanner, isLoading, refreshAllData } = useAuth();
   const router = useRouter();
   const [refreshing, setRefreshing] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState('');
+  const [isSearchFocused, setIsSearchFocused] = React.useState(false);
+  const searchBlurTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const insets = useSafeAreaInsets();
+  const scrollBottom = useScrollBottomPadding(28, true);
+  const firstName = user?.name?.split(' ')[0] || 'Guest';
+  const [selectedLocationLabel, setSelectedLocationLabel] = React.useState(DEFAULT_LOCATION.label);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      getSelectedLocation().then((location) => {
+        setSelectedLocationLabel(location.label);
+      });
+    }, [])
+  );
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -35,540 +46,548 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
+  const categories = Array.from(new Set(allCoupons.map(o => o.category).filter(Boolean)));
+  const homeCategories = React.useMemo(() => {
+    if (shopCategories.length > 0) {
+      return shopCategories.slice(0, 6);
+    }
+
+    return categories.slice(0, 6).map((name) => ({ _id: name, name, icon: undefined }));
+  }, [shopCategories, categories]);
+  const isOfferSaved = (id: string) => savedOffers.some(o => o._id === id);
+  const showSearchPanel = isSearchFocused || searchQuery.trim().length > 0;
+  const locationLabel =
+    user?.city && user?.state ? `${user.city}, ${user.state}` : selectedLocationLabel;
+  const trimmedQuery = searchQuery.trim();
+
+  const searchResults = React.useMemo(
+    () => (trimmedQuery ? filterOffers(allCoupons, { search: trimmedQuery }) : []),
+    [allCoupons, trimmedQuery]
+  );
+
+  const searchSuggestions = React.useMemo(
+    () =>
+      trimmedQuery
+        ? getSearchSuggestions(trimmedQuery, allCoupons, allBusinesses, categories)
+        : getDefaultRecommendations(allCoupons, allBusinesses, categories),
+    [trimmedQuery, allCoupons, allBusinesses, categories]
+  );
+
+  const handleSearchFocus = () => {
+    if (searchBlurTimer.current) {
+      clearTimeout(searchBlurTimer.current);
+    }
+    setIsSearchFocused(true);
+  };
+
+  const handleSearchBlur = () => {
+    searchBlurTimer.current = setTimeout(() => setIsSearchFocused(false), 180);
+  };
+
+  const clearSearch = () => {
+    setSearchQuery('');
+    setIsSearchFocused(false);
+    Keyboard.dismiss();
+  };
+
+  const openOffersWithSearch = (query: string) => {
+    Keyboard.dismiss();
+    setIsSearchFocused(false);
+    router.push({ pathname: ROUTES.TABS.OFFERS as any, params: { q: query } });
+  };
+
+  const handleSuggestionSelect = (suggestion: SearchSuggestion) => {
+    Keyboard.dismiss();
+    setIsSearchFocused(false);
+
+    if (suggestion.type === 'category') {
+      router.push({ pathname: ROUTES.DYNAMIC.CATEGORY, params: { category: suggestion.value } } as any);
+      return;
+    }
+
+    if (suggestion.type === 'offer') {
+      router.push({ pathname: ROUTES.DYNAMIC.OFFER, params: { id: suggestion.id } } as any);
+      return;
+    }
+
+    if (suggestion.type === 'shop') {
+      router.push({ pathname: ROUTES.DYNAMIC.SHOP, params: { id: suggestion.id, shopName: suggestion.label } } as any);
+      return;
+    }
+
+    openOffersWithSearch(suggestion.value);
+  };
+
+  const handleCategoryPress = (categoryName: string) => {
+    router.push({ pathname: ROUTES.DYNAMIC.CATEGORY, params: { category: categoryName } } as any);
+  };
+
   React.useEffect(() => {
-    const { BackHandler, Alert } = require('react-native');
+    const { BackHandler } = require('react-native');
     let backPressCount = 0;
 
     const backAction = () => {
+      if (showSearchPanel) {
+        clearSearch();
+        return true;
+      }
       if (router.canGoBack()) {
         router.back();
         return true;
       }
-
       if (backPressCount === 0) {
         backPressCount++;
-        // Optional: show a toast or alert
-        // Alert.alert('Exit App', 'Press back again to exit');
-        setTimeout(() => {
-          backPressCount = 0;
-        }, 2000);
-        return true;
-      } else {
-        BackHandler.exitApp();
+        setTimeout(() => { backPressCount = 0; }, 2000);
         return true;
       }
+      BackHandler.exitApp();
+      return true;
     };
 
-    const backHandler = BackHandler.addEventListener(
-      'hardwareBackPress',
-      backAction
-    );
-
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
     return () => backHandler.remove();
-  }, []);
-
-  // Get unique categories from all coupons
-  const categories = Array.from(new Set(allCoupons.map(o => o.category).filter(Boolean)));
-
-  const isOfferSaved = (id: string) => savedOffers.some(o => o._id === id);
-
-  const handleCategoryPress = (categoryName: string) => {
-    router.push({
-      pathname: ROUTES.DYNAMIC.CATEGORY,
-      params: { category: categoryName },
-    } as any);
-  };
-
-  const handleOfferPress = (_id: string, title: string, category: string = 'Fashion') => {
-    router.push({
-      pathname: '/offer/[id]',
-      params: { id: _id, category },
-    });
-  };
-
-  const handleToggleSave = (offer: any) => {
-    toggleSaveOffer(offer);
-  };
-
-  const insets = useSafeAreaInsets();
+  }, [showSearchPanel, router]);
 
   return (
-    <View style={styles.container}>
+    <SafeScreen style={styles.container} withTabBar>
       <StatusBar barStyle="light-content" />
 
-      {/* Top header */}
       <View style={[styles.header, { paddingTop: Math.max(16, insets.top) }]}>
-        <View>
-          <Text style={styles.locationLabel}>Location</Text>
-          <View style={styles.locationRow}>
-            <MaterialIcons name="location-on" size={18} color="#FBBF24" />
-            <Text style={styles.locationText}>Ranchi, JH</Text>
-            <MaterialIcons name="keyboard-arrow-down" size={18} color="#F9FAFB" />
-          </View>
-        </View>
-        <View style={styles.headerRight}>
-          <View style={styles.userInfo}>
-            <Text style={styles.userName}>{user?.name?.split(' ')[0] || 'Guest'}</Text>
-          </View>
-          <Pressable
-            onPress={() => router.push(ROUTES.TABS.NOTIFICATIONS as any)}
-            style={styles.bellWrapper}
-          >
-            <MaterialIcons name="notifications-none" size={22} color="#F9FAFB" />
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>3</Text>
+        <AppGradient variant="header" />
+        <View style={styles.headerContent}>
+          <View style={styles.headerTop}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.greeting}>Hey, {firstName} 👋</Text>
+            <View style={styles.locationRow}>
+              <Pressable
+                style={styles.locationPill}
+                onPress={() => router.push(ROUTES.SELECT_LOCATION as any)}>
+                <MaterialIcons name="location-on" size={16} color={AppTheme.accent} />
+                <Text style={styles.locationText}>{locationLabel}</Text>
+                <MaterialIcons name="keyboard-arrow-down" size={16} color="rgba(255,255,255,0.7)" />
+              </Pressable>
             </View>
-          </Pressable>
-          <Pressable onPress={() => router.push(ROUTES.PROFILE.ACCOUNT as any)}>
-            <Image
-              source={{ uri: user?.avatar || 'https://i.pravatar.cc/150?u=guest' }}
-              style={styles.avatar}
-            />
-          </Pressable>
+          </View>
+          <View style={styles.headerRight}>
+            <Pressable
+              onPress={() => router.push(ROUTES.TABS.NOTIFICATIONS as any)}
+              style={styles.iconButton}>
+              <MaterialIcons name="notifications-none" size={22} color={AppTheme.textInverse} />
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>3</Text>
+              </View>
+            </Pressable>
+            <Pressable onPress={() => router.push(ROUTES.PROFILE.ACCOUNT as any)}>
+              <Image
+                key={user?.avatar}
+                source={{ uri: user?.avatar || 'https://i.pravatar.cc/150?u=guest' }}
+                style={styles.avatar}
+                cachePolicy="none"
+              />
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.searchContainer}>
+          <MaterialIcons name="search" size={20} color={AppTheme.textMuted} />
+          <TextInput
+            placeholder="Search shops, categories or offers"
+            placeholderTextColor={AppTheme.textMuted}
+            style={styles.searchInput}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onFocus={handleSearchFocus}
+            onBlur={handleSearchBlur}
+            returnKeyType="search"
+            onSubmitEditing={() => {
+              if (trimmedQuery) {
+                openOffersWithSearch(trimmedQuery);
+              }
+            }}
+          />
+          {searchQuery.length > 0 ? (
+            <Pressable onPress={clearSearch} hitSlop={8} style={styles.clearButton}>
+              <MaterialIcons name="close" size={18} color={AppTheme.textMuted} />
+            </Pressable>
+          ) : (
+            <View style={styles.micButton}>
+              <MaterialIcons name="mic" size={18} color={AppTheme.primary} />
+            </View>
+          )}
+        </View>
         </View>
       </View>
 
-      {/* Search */}
-      <View style={styles.searchContainer}>
-        <MaterialIcons name="search" size={20} color="#6B7280" />
-        <TextInput
-          placeholder="Search shops, categories or offers"
-          placeholderTextColor="#9CA3AF"
-          style={styles.searchInput}
-        />
-        <MaterialIcons name="mic-none" size={20} color="#6B7280" />
-      </View>
-
+      <View style={styles.body}>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: scrollBottom }]}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!showSearchPanel}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#B91C1C" />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={AppTheme.primary} />
         }>
-
         {isLoading && (
           <>
-            {/* Banner Skeleton */}
-            <Skeleton width="100%" height={120} borderRadius={18} style={{ marginBottom: 20 }} />
-
-            {/* Categories Skeleton */}
+            <Skeleton width="100%" height={130} borderRadius={AppTheme.cardRadius} style={{ marginBottom: 20 }} />
             <View style={styles.sectionHeader}>
               <Skeleton width={100} height={20} />
             </View>
             <View style={styles.categoriesRow}>
               {[1, 2, 3, 4].map((i) => (
                 <View key={i} style={styles.categoryItem}>
-                  <Skeleton width={60} height={60} borderRadius={30} />
+                  <Skeleton width={64} height={64} borderRadius={20} />
                   <Skeleton width={50} height={12} style={{ marginTop: 8 }} />
                 </View>
               ))}
             </View>
-
-            {/* Coupons Skeleton */}
-            <Skeleton width={150} height={20} style={{ ...styles.sectionTitleSpacing, marginBottom: 12 }} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {[1, 2].map((i) => (
-                <View key={i} style={[styles.couponCard, { marginRight: 12 }]}>
-                  <Skeleton width="100%" height={110} borderRadius={0} />
-                  <View style={{ padding: 10 }}>
-                    <Skeleton width="80%" height={16} style={{ marginBottom: 8 }} />
-                    <Skeleton width="40%" height={14} />
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-
-            {/* Shops Skeleton */}
-            <Skeleton width={120} height={20} style={{ ...styles.sectionTitleSpacing, marginBottom: 12 }} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {[1, 2, 3].map((i) => (
-                <View key={i} style={[styles.shopItem, { marginRight: 12 }]}>
-                  <Skeleton width={100} height={70} borderRadius={10} />
-                  <Skeleton width={100} height={12} style={{ marginTop: 8 }} />
-                </View>
-              ))}
-            </ScrollView>
           </>
         )}
 
-        {!isLoading && (
+        {!isLoading && trimmedQuery ? (
           <>
-            {/* Mega deals banner */}
-            <Pressable
-              style={styles.bannerCard}
-              onPress={() => handleCategoryPress('Fashion')}>
-              <View style={styles.bannerTextBlock}>
-                <Text style={styles.bannerTitle}>Mega Deals</Text>
-                <Text style={styles.bannerTitleHighlight}>of the Week!</Text>
-                <Text style={styles.bannerSubtitle}>Up to 50% OFF</Text>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Search Results</Text>
+              <Pressable onPress={() => openOffersWithSearch(trimmedQuery)}>
+                <Text style={styles.sectionAction}>View all</Text>
+              </Pressable>
+            </View>
+            {searchResults.length === 0 ? (
+              <View style={styles.emptySearch}>
+                <MaterialIcons name="search-off" size={36} color={AppTheme.primary} />
+                <Text style={styles.emptySearchTitle}>No results for "{trimmedQuery}"</Text>
+                <Text style={styles.emptyText}>Try another shop, category or offer name</Text>
               </View>
-              <Image
-                source={require('@/assets/images/react-logo.png')}
-                style={styles.bannerImage}
-                contentFit="cover"
-              />
-            </Pressable>
+            ) : (
+              <View style={styles.searchGrid}>
+                {searchResults.slice(0, 8).map((offer) => (
+                  <CouponCard
+                    key={offer._id}
+                    offer={offer}
+                    variant="grid"
+                    isSaved={isOfferSaved(offer._id)}
+                    onPress={() =>
+                      router.push({ pathname: ROUTES.DYNAMIC.OFFER, params: { id: offer._id } } as any)
+                    }
+                    onSave={() => toggleSaveOffer(offer)}
+                    style={styles.searchGridItem}
+                  />
+                ))}
+              </View>
+            )}
+          </>
+        ) : null}
 
-            {/* Categories row */}
+        {!isLoading && !trimmedQuery && (
+          <>
+            <HomeBannerSlider
+              banner={homeBanner}
+              onPress={() => handleCategoryPress(homeBanner.linkCategory || 'Fashion')}
+              style={{ marginBottom: 0 }}
+            />
+
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Categories</Text>
-              <Text
-                style={styles.sectionAction}
-                onPress={() => router.push(ROUTES.TABS.CATEGORIES)}>
-                View all
-              </Text>
+              <Pressable onPress={() => router.push(ROUTES.TABS.CATEGORIES)}>
+                <Text style={styles.sectionAction}>View all</Text>
+              </Pressable>
             </View>
-            <View style={styles.categoriesRow}>
-              {categories.slice(0, 4).map((label) => (
-                <Pressable
-                  key={label}
-                  style={styles.categoryItem}
-                  onPress={() => handleCategoryPress(label)}>
-                  <View style={styles.categoryIcon}>
-                    <MaterialIcons name={getCategoryIcon(label)} size={28} color="#4B5563" />
-                  </View>
-                  <Text numberOfLines={1} style={styles.categoryLabel}>{label}</Text>
-                </Pressable>
-              ))}
-              {categories.length === 0 && ['Fashion', 'Electronics', 'Grocery', 'Restaurants'].map((label) => (
-                <Pressable
-                  key={label}
-                  style={styles.categoryItem}
-                  onPress={() => handleCategoryPress(label)}>
-                  <View style={styles.categoryIcon}>
-                    <MaterialIcons name={getCategoryIcon(label)} size={28} color="#4B5563" />
-                  </View>
-                  <Text style={styles.categoryLabel}>{label}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            {/* Featured coupons */}
-            <Text style={[styles.sectionTitle, styles.sectionTitleSpacing]}>Featured Coupons</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}>
-              {allCoupons.map((offer) => (
-                <Pressable
-                  key={offer._id}
-                  style={styles.couponCard}
-                  onPress={() => router.push({ pathname: ROUTES.DYNAMIC.OFFER, params: { id: offer._id } } as any)}>
-                  <Image
-                    source={{ uri: offer.image || 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?q=80&w=2070&auto=format&fit=crop' }}
-                    style={styles.couponImage}
-                  />
-                  <View style={styles.couponContent}>
-                    <View style={styles.couponHeaderRow}>
-                      <Text numberOfLines={1} style={styles.couponTitle}>
-                        {offer.title}
-                      </Text>
-                      <Pressable onPress={() => handleToggleSave(offer)}>
-                        <MaterialIcons
-                          name={isOfferSaved(offer._id) ? "bookmark" : "bookmark-border"}
-                          size={20}
-                          color={isOfferSaved(offer._id) ? "#2563EB" : "#9CA3AF"}
-                        />
-                      </Pressable>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoriesRow}>
+              {(homeCategories.length > 0 ? homeCategories : [{ _id: 'fashion', name: 'Fashion' }, { _id: 'electronics', name: 'Electronics' }, { _id: 'grocery', name: 'Grocery' }, { _id: 'restaurants', name: 'Restaurants' }]).map((category, index) => {
+                const color = categoryColors[index % categoryColors.length];
+                const iconName = resolveCategoryIcon(category.name, category.icon) as React.ComponentProps<typeof MaterialIcons>['name'];
+                return (
+                  <Pressable key={category._id || category.name} style={styles.categoryItem} onPress={() => handleCategoryPress(category.name)}>
+                    <View style={[styles.categoryIcon, { backgroundColor: color.bg }]}>
+                      <MaterialIcons name={iconName} size={26} color={color.icon} />
                     </View>
-                    <Text style={styles.couponOffer}>{offer.discount}</Text>
-                    <Text style={styles.couponMeta}>{offer.location || 'Ranchi'}</Text>
-                  </View>
-                </Pressable>
+                    <Text numberOfLines={1} style={styles.categoryLabel}>{category.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Featured Coupons</Text>
+              <Pressable onPress={() => router.push(ROUTES.TABS.OFFERS as any)}>
+                <Text style={styles.sectionAction}>View all</Text>
+              </Pressable>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
+              {featuredCoupons.map((offer) => (
+                <CouponCard
+                  key={offer._id}
+                  offer={offer}
+                  variant="featured"
+                  isSaved={isOfferSaved(offer._id)}
+                  onPress={() => router.push({ pathname: ROUTES.DYNAMIC.OFFER, params: { id: offer._id } } as any)}
+                  onSave={() => toggleSaveOffer(offer)}
+                />
               ))}
-              {allCoupons.length === 0 && (
-                <Text style={styles.emptyText}>No coupons available yet</Text>
+              {featuredCoupons.length === 0 && (
+                <Text style={styles.emptyText}>
+                  {user?.state
+                    ? `No featured offers in ${locationLabel}`
+                    : 'No featured coupons yet'}
+                </Text>
               )}
             </ScrollView>
 
-            {/* Nearby shops */}
-            <Text style={[styles.sectionTitle, styles.sectionTitleSpacing]}>Nearby Shops</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Nearby Shops</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
               {allBusinesses.map((biz) => (
-                <Pressable
+                <ShopCard
                   key={biz._id}
-                  style={styles.shopItem}
-                  onPress={() => router.push({ pathname: ROUTES.DYNAMIC.SHOP, params: { id: biz._id, shopName: biz.shopName } } as any)}>
-                  <Image
-                    source={{ uri: biz.thumbnail || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?q=80&w=2070&auto=format&fit=crop' }}
-                    style={styles.shopImage}
-                  />
-                  <View style={styles.shopRatingRow}>
-                    <MaterialIcons name="star" size={12} color="#FBBF24" />
-                    <Text style={styles.shopRatingText}>4.5</Text>
-                  </View>
-                  <Text numberOfLines={1} style={styles.shopNameText}>{biz.shopName}</Text>
-                </Pressable>
+                  shopName={biz.shopName}
+                  thumbnail={biz.thumbnail}
+                  onPress={() => router.push({ pathname: ROUTES.DYNAMIC.SHOP, params: { id: biz._id, shopName: biz.shopName } } as any)}
+                />
               ))}
               {allBusinesses.length === 0 && (
-                <Text style={styles.emptyText}>No shops nearby</Text>
+                <Text style={styles.emptyText}>
+                  {user?.state
+                    ? `No shops in ${locationLabel}`
+                    : 'No shops nearby'}
+                </Text>
               )}
             </ScrollView>
           </>
         )}
       </ScrollView>
-    </View>
+
+      {showSearchPanel && !isLoading ? (
+        <>
+          <Pressable style={styles.searchBackdrop} onPress={clearSearch} />
+          <View style={styles.searchOverlay} pointerEvents="box-none">
+            <HomeSearchPanel
+              query={searchQuery}
+              suggestions={searchSuggestions}
+              resultCount={searchResults.length}
+              onSelect={handleSuggestionSelect}
+              onSeeAll={() => openOffersWithSearch(trimmedQuery)}
+            />
+          </View>
+        </>
+      ) : null}
+      </View>
+    </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: AppTheme.background,
   },
   header: {
-    backgroundColor: '#B91C1C',
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    overflow: 'hidden',
+    position: 'relative',
+    zIndex: 40,
   },
-  locationLabel: {
-    fontSize: 12,
-    color: '#F9FAFB',
-    opacity: 0.8,
+  body: {
+    flex: 1,
+    position: 'relative',
+  },
+  searchBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 23, 42, 0.38)',
+    zIndex: 20,
+  },
+  searchOverlay: {
+    position: 'absolute',
+    top: -14,
+    left: 20,
+    right: 20,
+    zIndex: 30,
+  },
+  headerContent: {
+    zIndex: 1,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  headerLeft: {
+    flex: 1,
+  },
+  greeting: {
+    fontSize: Typography.xxl,
+    fontWeight: '800',
+    color: AppTheme.textInverse,
+    marginBottom: 10,
   },
   locationRow: {
     flexDirection: 'row',
+  },
+  locationPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
     gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: AppTheme.pillRadius,
   },
   locationText: {
-    fontSize: 15,
+    fontSize: Typography.sm,
     fontWeight: '600',
-    color: '#F9FAFB',
+    color: AppTheme.textInverse,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+    marginTop: 4,
   },
-  userInfo: {
-    alignItems: 'flex-end',
-    marginRight: 4,
-  },
-  userName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#F9FAFB',
-  },
-  bellWrapper: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#7F1D1D',
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   badge: {
     position: 'absolute',
-    top: 4,
-    right: 5,
-    width: 16,
+    top: 6,
+    right: 6,
+    minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: '#FBBF24',
+    backgroundColor: AppTheme.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 4,
   },
   badgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#1F2937',
+    fontSize: Typography.xs,
+    fontWeight: '800',
+    color: AppTheme.primaryDeep,
   },
   avatar: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#FCD34D',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.3)',
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginTop: -18,
-    borderRadius: 999,
+    backgroundColor: AppTheme.surface,
+    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
   },
   searchInput: {
     flex: 1,
-    marginHorizontal: 8,
-    fontSize: 14,
-    color: '#111827',
+    marginHorizontal: 10,
+    fontSize: Typography.sm,
+    color: AppTheme.text,
+  },
+  micButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: AppTheme.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 24,
-  },
-  bannerCard: {
-    flexDirection: 'row',
-    backgroundColor: '#111827',
-    borderRadius: 18,
-    padding: 16,
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  bannerTextBlock: {
-    flex: 1,
-  },
-  bannerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#F9FAFB',
-  },
-  bannerTitleHighlight: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#F9FAFB',
-  },
-  bannerSubtitle: {
-    marginTop: 6,
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FBBF24',
-  },
-  bannerImage: {
-    width: 96,
-    height: 96,
-    borderRadius: 16,
-    marginLeft: 12,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 28,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 8,
+    marginTop: 24,
+    marginBottom: 14,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#111827',
+    fontSize: Typography.lg,
+    fontWeight: '800',
+    color: AppTheme.text,
+    letterSpacing: -0.3,
   },
   sectionAction: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#EF4444',
+    fontSize: Typography.sm,
+    fontWeight: '700',
+    color: AppTheme.primary,
   },
   categoriesRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
-    marginTop: 4,
+    gap: 14,
+    paddingRight: 4,
   },
   categoryItem: {
     alignItems: 'center',
-    width: 76,
+    width: 72,
   },
   categoryIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#E5E7EB',
-    marginBottom: 6,
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    marginBottom: 8,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: AppTheme.border,
   },
   categoryLabel: {
-    fontSize: 12,
+    fontSize: Typography.xs,
     fontWeight: '600',
-    color: '#374151',
+    color: AppTheme.textSecondary,
     textAlign: 'center',
-  },
-  sectionTitleSpacing: {
-    marginTop: 20,
-    marginBottom: 8,
   },
   horizontalList: {
     paddingVertical: 4,
-  },
-  couponCard: {
-    width: 220,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    marginRight: 12,
-    overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E5E7EB',
-  },
-  couponImage: {
-    height: 110,
-    backgroundColor: '#D1D5DB',
-  },
-  couponContent: {
-    padding: 10,
-  },
-  couponHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 4,
-  },
-  couponTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  couponOffer: {
-    marginTop: 4,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#F97316',
-  },
-  couponMeta: {
-    marginTop: 2,
-    fontSize: 12,
-    color: '#6B7280',
-  },
-  shopItem: {
-    width: 100,
-    marginRight: 10,
-  },
-  shopImage: {
-    height: 70,
-    width: 100,
-    borderRadius: 10,
-    backgroundColor: '#D1D5DB',
-    marginBottom: 4,
-  },
-  shopRatingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  shopRatingText: {
-    fontSize: 11,
-    color: '#374151',
-    fontWeight: '600',
-  },
-  shopNameText: {
-    fontSize: 11,
-    color: '#111827',
-    fontWeight: '700',
-    marginTop: 2,
+    gap: 14,
   },
   emptyText: {
-    fontSize: 13,
-    color: '#9CA3AF',
+    fontSize: Typography.sm,
+    color: AppTheme.textMuted,
     fontStyle: 'italic',
     marginTop: 10,
-  }
+  },
+  emptySearch: {
+    alignItems: 'center',
+    paddingVertical: 28,
+    gap: 8,
+  },
+  emptySearchTitle: {
+    fontSize: Typography.md,
+    fontWeight: '700',
+    color: AppTheme.text,
+    marginTop: 8,
+  },
+  searchGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+  },
+  searchGridItem: {
+    width: '47%',
+  },
 });
-

@@ -1,27 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Pressable,
   RefreshControl,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { MaterialIcons } from '@expo/vector-icons';
 import { ROUTES } from '../../constants/routes';
+import { AppHeader } from '../../components/ui/AppHeader';
+import { SearchBar } from '../../components/ui/SearchBar';
+import { CouponCard } from '../../components/cards/CouponCard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeScreen, useScrollBottomPadding } from '@/components/ui/SafeScreen';
 import { useAuth } from '../../context/AuthContext';
 import { Coupon } from '../../services/coupon.service';
+import { AppTheme, Typography } from '@/constants/theme';
+import { isOfferExpired } from '@/utils/offerFilters';
 
 export default function FashionOffersScreen() {
   const router = useRouter();
   const { category } = useLocalSearchParams<{ category: string }>();
   const { toggleSaveOffer, savedOffers, allCoupons, refreshAllData } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [offers, setOffers] = useState<Coupon[]>([]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -29,159 +33,88 @@ export default function FashionOffersScreen() {
     setRefreshing(false);
   };
 
-  const [offers, setOffers] = useState<Coupon[]>([]);
-
   useEffect(() => {
+    const active = allCoupons.filter((o) => !isOfferExpired(o.expiryDate));
     if (category) {
-      setOffers(allCoupons.filter(o => o.category === category));
+      setOffers(active.filter((o) => o.category === category));
     } else {
-      setOffers(allCoupons);
+      setOffers(active);
     }
   }, [category, allCoupons]);
 
-  const isOfferSaved = (id: string) => savedOffers.some(o => o._id === id);
-  const displayName = category || 'All Offers';
+  const filteredOffers = offers.filter(
+    (o) =>
+      !isOfferExpired(o.expiryDate) &&
+      (o.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+       o.detail?.toLowerCase().includes(searchQuery.toLowerCase()))
+  );
 
-  const insets = useSafeAreaInsets();
+  const isOfferSaved = (id: string) => savedOffers.some((o) => o._id === id);
+  const displayName = category || 'All Offers';
+  const scrollBottom = useScrollBottomPadding();
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#B91C1C" />
+    <SafeScreen style={styles.container} withHeader>
+      <StatusBar barStyle="light-content" />
+      <AppHeader title={displayName} variant="primary" extended />
 
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: Math.max(12, insets.top) }]}>
-        <Text style={styles.backText} onPress={() => router.back()}>
-          {'<Back'}
-        </Text>
-        <Text style={styles.headerTitle}>{displayName}</Text>
-        <View style={styles.headerAvatar} />
-      </View>
-
-      {/* Search */}
-      <View style={styles.searchContainer}>
-        <MaterialIcons name="search" size={20} color="#6B7280" />
-        <TextInput
-          placeholder={`Search within ${displayName}`}
-          placeholderTextColor="#9CA3AF"
-          style={styles.searchInput}
-        />
-        <MaterialIcons name="mic-none" size={20} color="#6B7280" />
-      </View>
+      <SearchBar
+        placeholder={`Search within ${displayName}`}
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        onClear={() => setSearchQuery('')}
+      />
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: scrollBottom }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#B91C1C" />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={AppTheme.primary} />
         }>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Offers in {displayName}</Text>
+          <View style={styles.countBadge}>
+            <Text style={styles.countText}>{filteredOffers.length}</Text>
+          </View>
+        </View>
 
-        <Text style={styles.sectionTitle}>Offers in {displayName}</Text>
-
-        {offers.length === 0 ? (
+        {filteredOffers.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <MaterialIcons name="local-offer" size={64} color="#D1D5DB" />
-            <Text style={styles.emptyText}>No offers available in this category yet.</Text>
+            <View style={styles.emptyIconWrap}>
+              <MaterialIcons name="local-offer" size={40} color={AppTheme.primary} />
+            </View>
+            <Text style={styles.emptyTitle}>No offers yet</Text>
+            <Text style={styles.emptyText}>Check back later for deals in this category</Text>
           </View>
         ) : (
           <View style={styles.grid}>
-            {offers.map((offer) => (
-              <Pressable
+            {filteredOffers.map((offer) => (
+              <CouponCard
                 key={offer._id}
-                style={styles.card}
-                android_ripple={{ color: '#F3F4F6' }}
+                offer={offer}
+                variant="grid"
+                isSaved={isOfferSaved(offer._id)}
                 onPress={() =>
                   router.push({
                     pathname: ROUTES.DYNAMIC.OFFER,
                     params: { id: offer._id },
                   } as any)
-                }>
-                <Image
-                  source={{ uri: offer.image || 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?q=80&w=300&auto=format&fit=crop' }}
-                  style={styles.cardImage}
-                  contentFit="cover"
-                />
-                <View style={styles.cardBody}>
-                  <View style={styles.cardHeaderRow}>
-                    <Text numberOfLines={1} style={styles.cardTitle}>
-                      {offer.title}
-                    </Text>
-                    <Pressable onPress={() => toggleSaveOffer(offer)}>
-                      <MaterialIcons
-                        name={isOfferSaved(offer._id) ? "bookmark" : "bookmark-border"}
-                        size={20}
-                        color={isOfferSaved(offer._id) ? "#2563EB" : "#9CA3AF"}
-                      />
-                    </Pressable>
-                  </View>
-                  <Text numberOfLines={1} style={styles.cardSubtitle}>{offer.detail}</Text>
-                  <Text style={styles.cardDiscount}>{offer.discount}</Text>
-                  <Text style={styles.cardCategory}>{offer.category}</Text>
-                </View>
-                <View style={styles.viewButton}>
-                  <Text style={styles.viewButtonText}>View</Text>
-                </View>
-              </Pressable>
+                }
+                onSave={() => toggleSaveOffer(offer)}
+              />
             ))}
           </View>
         )}
-        <View style={{ height: Math.max(24, insets.bottom + 10) }} />
       </ScrollView>
-    </View>
+    </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
-  },
-  header: {
-    backgroundColor: '#B91C1C',
-    paddingTop: 12,
-    paddingHorizontal: 16,
-    paddingBottom: 34,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  backText: {
-    fontSize: 14,
-    color: '#F9FAFB',
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#F9FAFB',
-  },
-  headerAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#FCD34D',
-    opacity: 0,
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginTop: -16,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  searchInput: {
-    flex: 1,
-    marginHorizontal: 8,
-    fontSize: 14,
-    color: '#111827',
+    backgroundColor: AppTheme.background,
   },
   scroll: {
     flex: 1,
@@ -191,11 +124,28 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 24,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 16,
+  },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: Typography.lg,
+    fontWeight: '800',
+    color: AppTheme.text,
+    letterSpacing: -0.3,
+  },
+  countBadge: {
+    backgroundColor: AppTheme.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: AppTheme.pillRadius,
+  },
+  countText: {
+    fontSize: Typography.xs,
     fontWeight: '700',
-    color: '#111827',
-    marginBottom: 14,
+    color: AppTheme.primary,
   },
   grid: {
     flexDirection: 'row',
@@ -203,71 +153,30 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     rowGap: 14,
   },
-  card: {
-    width: '48%',
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    padding: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E5E7EB',
-  },
-  cardImage: {
-    height: 90,
-    borderRadius: 12,
-    backgroundColor: '#D1D5DB',
-    marginBottom: 8,
-  },
-  cardBody: {
-    marginBottom: 8,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 4,
-  },
-  cardTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  cardSubtitle: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 2,
-  },
-  cardDiscount: {
-    marginTop: 6,
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#DC2626',
-  },
-  cardCategory: {
-    fontSize: 11,
-    color: '#6B7280',
-  },
-  viewButton: {
-    marginTop: 4,
-    borderRadius: 999,
-    backgroundColor: '#DC2626',
-    paddingVertical: 6,
-  },
-  viewButtonText: {
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 100,
+    paddingVertical: 80,
+    paddingHorizontal: 32,
+  },
+  emptyIconWrap: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: AppTheme.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: Typography.lg,
+    fontWeight: '700',
+    color: AppTheme.text,
+    marginBottom: 6,
   },
   emptyText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#9CA3AF',
+    fontSize: Typography.sm,
+    color: AppTheme.textMuted,
     textAlign: 'center',
   },
 });
